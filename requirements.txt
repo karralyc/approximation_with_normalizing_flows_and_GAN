@@ -1,8 +1,8 @@
-torch>=2.0.0
-numpy>=1.24.0
-scipy>=1.10.0
-scikit-learn>=1.3.0
-matplotlib>=3.7.0
-pandas>=2.0.0
-tqdm>=4.65.0
-POT>=0.9.0
+torch==2.9.1
+numpy==2.4.0
+scipy==1.17.0rc2
+scikit-learn==1.8.0
+matplotlib==3.10.8
+pandas==2.3.3
+tqdm==4.67.1
+POT==0.9.6.post1
