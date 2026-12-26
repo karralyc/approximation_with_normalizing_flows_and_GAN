@@ -30,19 +30,11 @@ def gradient_penalty(D, real_data, fake_data, device='cpu'):
     alpha = torch.rand(batch_size, *([1] * (real_data.dim() - 1)), device=device)
     interpolates = alpha * real_data + (1 - alpha) * fake_data
     interpolates.requires_grad_(True)
-
     d_interpolates = D(interpolates)
     fake = torch.ones_like(d_interpolates, device=device)
-
     gradients = torch.autograd.grad(
-        outputs=d_interpolates,
-        inputs=interpolates,
-        grad_outputs=fake,
-        create_graph=True,
-        retain_graph=True,
-        only_inputs=True
-    )[0]
-
+        outputs=d_interpolates, inputs=interpolates, grad_outputs=fake,
+        create_graph=True, retain_graph=True, only_inputs=True)[0]
     gradients = gradients.view(batch_size, -1)
     gp = ((gradients.norm(2, dim=1) - 1) ** 2).mean()
     return gp
@@ -52,12 +44,9 @@ class Generator(nn.Module):
     def __init__(self, z_dim, hidden_dim, out_dim=2):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Linear(z_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, out_dim)
-        )
+            nn.Linear(z_dim, hidden_dim), nn.ReLU(),
+            nn.Linear(hidden_dim, hidden_dim), nn.ReLU(),
+            nn.Linear(hidden_dim, out_dim))
 
     def forward(self, z):
         return self.net(z)
@@ -67,12 +56,9 @@ class Discriminator(nn.Module):
     def __init__(self, in_dim=2, hidden_dim=64):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, 1)
-        )
+            nn.Linear(in_dim, hidden_dim), nn.ReLU(),
+            nn.Linear(hidden_dim, hidden_dim), nn.ReLU(),
+            nn.Linear(hidden_dim, 1))
 
     def forward(self, x):
         return self.net(x)
@@ -80,9 +66,8 @@ class Discriminator(nn.Module):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--seed', type=int, default=42)
     args = parser.parse_args()
-
     set_seed(args.seed)
 
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -106,7 +91,6 @@ if __name__ == "__main__":
     for dataset_name in datasets_names:
         for config_idx, config in enumerate(configs):
             print(f"\n=== WGAN-GP | {dataset_name} | Config {config_idx + 1} | seed {args.seed} ===")
-
             data = datasets[dataset_name]['data']
             latent_dim = config['latent_dim']
             hidden_dim = config['hidden_dim']
@@ -114,11 +98,10 @@ if __name__ == "__main__":
             batch_size = config['batch_size']
             n_epochs = config['n_epochs']
 
-            data_loader = DataLoader(TensorDataset(data), batch_size=batch_size, shuffle=True, drop_last=True)
-
+            data_loader = DataLoader(TensorDataset(data), batch_size=batch_size,
+                                     shuffle=True, drop_last=True)
             G = Generator(latent_dim, hidden_dim).to(device)
             D = Discriminator(hidden_dim=hidden_dim).to(device)
-
             optimizer_G = optim.Adam(G.parameters(), lr=lr, betas=(0.0, 0.9))
             optimizer_D = optim.Adam(D.parameters(), lr=lr, betas=(0.0, 0.9))
 
@@ -128,14 +111,12 @@ if __name__ == "__main__":
             for epoch in trange(1, n_epochs + 1):
                 for i, (real_data,) in enumerate(data_loader):
                     real_data = real_data.to(device)
-
                     for _ in range(n_critic):
                         z = torch.randn(batch_size, latent_dim, device=device)
                         fake_data = G(z).detach()
                         d_real = D(real_data).mean()
                         d_fake = D(fake_data).mean()
                         gp = gradient_penalty(D, real_data, fake_data, device=device)
-
                         loss_D = d_fake - d_real + lambda_gp * gp
                         optimizer_D.zero_grad()
                         loss_D.backward()
@@ -153,12 +134,10 @@ if __name__ == "__main__":
                     with torch.no_grad():
                         z = torch.randn(1000, latent_dim, device=device)
                         gen_samples = G(z).cpu()
-
                     real_np = data[:1000].numpy()
                     gen_np = gen_samples.numpy()
-
-                    metric_values = metrics_obj.compute_all_metrics(real_np, gen_np, true_distribution=dataset_name)
-
+                    metric_values = metrics_obj.compute_all_metrics(
+                        real_np, gen_np, true_distribution=dataset_name)
                     try:
                         n_modes = len(torch.unique(datasets[dataset_name]['labels']))
                         distances = torch.cdist(gen_samples, datasets[dataset_name]['data'])
@@ -166,7 +145,6 @@ if __name__ == "__main__":
                         coverage = mode_hits / n_modes
                     except:
                         coverage = 0.0
-
                     metric_values['mode_coverage'] = coverage
                     metric_values['epoch'] = epoch
                     metrics_history.append(metric_values)
@@ -181,7 +159,6 @@ if __name__ == "__main__":
                     G.train()
 
             total_time = time.time() - start_time
-
             df = pd.DataFrame(metrics_history)
             df['dataset'] = dataset_name
             df['config_id'] = config_idx + 1
@@ -189,9 +166,7 @@ if __name__ == "__main__":
             df['latent_dim'] = config['latent_dim']
             df['hidden_dim'] = config['hidden_dim']
             df['total_training_time'] = total_time
-
             df.to_csv(f"{output_dir}/metrics_{dataset_name}_config{config_idx + 1}.csv", index=False)
-
             print(f"Finished in {total_time:.2f}s")
 
     print("\nAll WGAN-GP experiments finished")

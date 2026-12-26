@@ -14,13 +14,12 @@ class TwoDDatasets:
         torch.manual_seed(random_state)
 
     def create_gaussian_mixture(self, n_components: int = 8, std: float = 0.1,
-                                radius: float = 2.0, normalize: bool = True) -> Tuple[torch.Tensor, torch.Tensor]:
-
+                                radius: float = 2.0,
+                                normalize: bool = True) -> Tuple[torch.Tensor, torch.Tensor]:
         angles = np.linspace(0, 2 * np.pi, n_components, endpoint=False)
         centers = np.column_stack([np.cos(angles), np.sin(angles)]) * radius
 
-        data = []
-        labels = []
+        data, labels = [], []
         samples_per_component = self.n_samples // n_components
 
         for i, center in enumerate(centers):
@@ -43,14 +42,14 @@ class TwoDDatasets:
 
         if normalize:
             mean = np.mean(data, axis=0)
-            std = np.std(data, axis=0)
-            std = np.where(std == 0, 1.0, std)
-            data = (data - mean) / std
+            std_g = np.std(data, axis=0)
+            std_g = np.where(std_g == 0, 1.0, std_g)
+            data = (data - mean) / std_g
 
         return torch.tensor(data, dtype=torch.float32), torch.tensor(labels, dtype=torch.long)
 
-    def create_two_moons(self, noise: float = 0.05, normalize: bool = True) -> Tuple[torch.Tensor, torch.Tensor]:
-
+    def create_two_moons(self, noise: float = 0.05,
+                         normalize: bool = True) -> Tuple[torch.Tensor, torch.Tensor]:
         data, labels = make_moons(
             n_samples=self.n_samples,
             noise=noise,
@@ -63,15 +62,14 @@ class TwoDDatasets:
 
         if normalize:
             mean = np.mean(data, axis=0)
-            std = np.std(data, axis=0)
-            std = np.where(std == 0, 1.0, std)
-            data = (data - mean) / std
+            std_g = np.std(data, axis=0)
+            std_g = np.where(std_g == 0, 1.0, std_g)
+            data = (data - mean) / std_g
 
         return torch.tensor(data, dtype=torch.float32), torch.tensor(labels, dtype=torch.long)
 
     def create_concentric_circles(self, noise: float = 0.05, factor: float = 0.5,
                                   normalize: bool = True) -> Tuple[torch.Tensor, torch.Tensor]:
-
         data, labels = make_circles(
             n_samples=self.n_samples,
             noise=noise,
@@ -85,14 +83,46 @@ class TwoDDatasets:
 
         if normalize:
             mean = np.mean(data, axis=0)
-            std = np.std(data, axis=0)
-            std = np.where(std == 0, 1.0, std)
-            data = (data - mean) / std
+            std_g = np.std(data, axis=0)
+            std_g = np.where(std_g == 0, 1.0, std_g)
+            data = (data - mean) / std_g
+
+        return torch.tensor(data, dtype=torch.float32), torch.tensor(labels, dtype=torch.long)
+
+    def create_gaussian_mixture_unequal_vol(self, stds=(0.05, 0.25),
+                                            weights=(0.5, 0.5), radius=2.0,
+                                            normalize=True):
+        stds = np.array(stds, dtype=np.float32)
+        weights = np.array(weights, dtype=np.float32)
+        weights = weights / weights.sum()
+        n_components = len(stds)
+
+        angles = np.linspace(0, 2 * np.pi, n_components, endpoint=False)
+        centers = np.column_stack([np.cos(angles), np.sin(angles)]) * radius
+
+        counts = (weights * self.n_samples).astype(int)
+        counts[-1] = self.n_samples - counts[:-1].sum()
+
+        data, labels = [], []
+        for i, (center, std, count) in enumerate(zip(centers, stds, counts)):
+            comp = np.random.randn(count, 2) * std + center
+            data.append(comp)
+            labels.extend([i] * count)
+
+        data = np.vstack(data)
+        labels = np.array(labels)
+        idx = np.random.permutation(len(data))
+        data, labels = data[idx], labels[idx]
+
+        if normalize:
+            mean = np.mean(data, axis=0)
+            std_g = np.std(data, axis=0)
+            std_g = np.where(std_g == 0, 1.0, std_g)
+            data = (data - mean) / std_g
 
         return torch.tensor(data, dtype=torch.float32), torch.tensor(labels, dtype=torch.long)
 
     def create_all_datasets(self, normalize: bool = True) -> Dict[str, Dict]:
-
         datasets = {}
 
         data, labels = self.create_gaussian_mixture(n_components=8, normalize=normalize)
@@ -107,25 +137,15 @@ class TwoDDatasets:
         return datasets
 
     def create_dataloader(self, data: torch.Tensor, batch_size: int = 128,
-                          train_ratio: float = 0.8, shuffle: bool = True) -> Tuple[DataLoader, DataLoader]:
+                          train_ratio: float = 0.8,
+                          shuffle: bool = True) -> Tuple[DataLoader, DataLoader]:
         dataset = TensorDataset(data)
-
         train_size = int(train_ratio * len(dataset))
         test_size = len(dataset) - train_size
         train_dataset, test_dataset = random_split(dataset, [train_size, test_size])
 
-        train_loader = DataLoader(
-            train_dataset,
-            batch_size=batch_size,
-            shuffle=shuffle,
-            drop_last=True
-        )
-
-        test_loader = DataLoader(
-            test_dataset,
-            batch_size=batch_size,
-            shuffle=False,
-            drop_last=False
-        )
-
+        train_loader = DataLoader(train_dataset, batch_size=batch_size,
+                                  shuffle=shuffle, drop_last=True)
+        test_loader = DataLoader(test_dataset, batch_size=batch_size,
+                                 shuffle=False, drop_last=False)
         return train_loader, test_loader
